@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NOVA AI Assistant</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: #aaffaa; /* Light green text */
+            background-color: #0d1117; /* Dark background color fallback */
+            background-image: url('download.jpeg'); /* Your background image */
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            text-shadow: 0 0 5px #00ff00; /* Neon-like glow effect */
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            width: 90%;
+            max-width: 800px;
+            height: 90vh;
+            background-color: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.3);
+            overflow: hidden;
+            border: 1px solid #00ff00;
+        }
+
+        header {
+            text-align: center;
+            padding: 20px;
+            border-bottom: 1px solid #00ff00;
+        }
+
+        .logo {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #00ff00;
+        }
+
+        .chat-container {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        .chat-box {
+            flex-grow: 1;
+        }
+
+        .message {
+            padding: 10px 15px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            line-height: 1.5;
+            max-width: 80%;
+            word-wrap: break-word;
+            box-shadow: 0 0 5px rgba(0, 255, 0, 0.2);
+        }
+
+        .user-message {
+            background-color: #004400;
+            color: #aaffaa;
+            align-self: flex-end;
+            margin-left: auto;
+        }
+
+        .ai-message {
+            background-color: #002200;
+            color: #aaffaa;
+            align-self: flex-start;
+        }
+
+        .voice-wave {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            height: 100px;
+            display: none; /* Initially hidden */
+        }
+
+        .input-container {
+            display: flex;
+            padding: 15px;
+            border-top: 1px solid #00ff00;
+        }
+
+        #user-input {
+            flex-grow: 1;
+            padding: 12px;
+            border: 1px solid #00ff00;
+            border-radius: 20px;
+            background-color: rgba(0, 0, 0, 0.5);
+            color: #aaffaa;
+            font-size: 1em;
+            outline: none;
+            transition: box-shadow 0.3s;
+        }
+
+        #user-input:focus {
+            box-shadow: 0 0 10px #00ff00;
+        }
+
+        #send-button, #mic-button {
+            padding: 10px 20px;
+            margin-left: 10px;
+            background-color: #00ff00;
+            border: none;
+            border-radius: 20px;
+            color: #000;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.2s;
+        }
+
+        #send-button:hover, #mic-button:hover {
+            background-color: #aaffaa;
+            transform: scale(1.05);
+        }
+
+        #mic-button svg {
+            vertical-align: middle;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1 class="logo">NOVA</h1>
+        </header>
+
+        <div class="chat-container">
+            <div id="chat-box" class="chat-box">
+                </div>
+            
+            <canvas id="voice-wave" class="voice-wave"></canvas>
+        </div>
+
+        <div class="input-container">
+            <input type="text" id="user-input" placeholder="Type your command...">
+            <button id="send-button">Send</button>
+            <button id="mic-button">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-mic">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+            </button>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const chatBox = document.getElementById('chat-box');
+            const userInput = document.getElementById('user-input');
+            const sendButton = document.getElementById('send-button');
+            const micButton = document.getElementById('mic-button');
+            const voiceWaveCanvas = document.getElementById('voice-wave');
+            const canvasContext = voiceWaveCanvas.getContext('2d');
+        
+            // State for mic and speech recognition
+            let isListening = false;
+            let recognition;
+            let audioContext;
+            let analyser;
+            let microphone;
+        
+            // Function to add a message to the chat box
+            const addMessage = (text, sender) => {
+                const messageDiv = document.createElement('div');
+                messageDiv.classList.add('message', `${sender}-message`);
+                messageDiv.textContent = text;
+                chatBox.appendChild(messageDiv);
+                chatBox.scrollTop = chatBox.scrollHeight;
+            };
+        
+            // Function to handle sending a message
+            const sendMessage = async () => {
+                const text = userInput.value.trim();
+                if (text === '') return;
+        
+                addMessage(text, 'user');
+                userInput.value = '';
+        
+                try {
+                    const response = await fetch('/api/conversation', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ user_input: text }),
+                    });
+        
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+        
+                    const data = await response.json();
+                    addMessage(data.ai_response, 'ai');
+                } catch (error) {
+                    console.error('Error:', error);
+                    addMessage('Sorry, I am unable to connect right now.', 'ai');
+                }
+            };
+        
+            sendButton.addEventListener('click', sendMessage);
+            userInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    sendMessage();
+                }
+            });
+        
+            // Voice recognition and visualization logic
+            micButton.addEventListener('click', () => {
+                if (isListening) {
+                    stopListening();
+                } else {
+                    startListening();
+                }
+            });
+        
+            const startListening = () => {
+                // Check for browser support
+                if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                    alert('Voice recognition not supported in this browser.');
+                    return;
+                }
+        
+                micButton.style.backgroundColor = '#ff4d4d'; // Red when active
+                micButton.style.transform = 'scale(1.1)';
+                voiceWaveCanvas.style.display = 'block';
+                isListening = true;
+        
+                // Initialize Speech Recognition
+                recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+                recognition.lang = 'en-US';
+                recognition.interimResults = false;
+                recognition.maxAlternatives = 1;
+                
+                recognition.onresult = (event) => {
+                    const transcript = event.results[0][0].transcript;
+                    userInput.value = transcript;
+                    sendMessage();
+                    stopListening();
+                };
+        
+                recognition.onend = () => {
+                    if (isListening) {
+                        // Restart listening if no result, to keep continuous
+                        // This is a simple continuous mode. You might want a more robust implementation.
+                        recognition.start();
+                    } else {
+                        stopListening();
+                    }
+                };
+        
+                recognition.onerror = (event) => {
+                    console.error('Speech recognition error:', event.error);
+                    addMessage('Voice input failed. Please try typing.', 'ai');
+                    stopListening();
+                };
+        
+                recognition.start();
+        
+                // Initialize audio context for visualization
+                navigator.mediaDevices.getUserMedia({ audio: true })
+                    .then(stream => {
+                        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                        analyser = audioContext.createAnalyser();
+                        microphone = audioContext.createMediaStreamSource(stream);
+                        microphone.connect(analyser);
+        
+                        analyser.fftSize = 256;
+                        const bufferLength = analyser.frequencyBinSized;
+                        const dataArray = new Uint8Array(bufferLength);
+                        
+                        const drawWave = () => {
+                            if (!isListening) return;
+        
+                            requestAnimationFrame(drawWave);
+        
+                            analyser.getByteTimeDomainData(dataArray);
+        
+                            canvasContext.fillStyle = 'rgba(0, 0, 0, 0)';
+                            canvasContext.clearRect(0, 0, voiceWaveCanvas.width, voiceWaveCanvas.height);
+                            
+                            canvasContext.lineWidth = 2;
+                            canvasContext.strokeStyle = '#00ff00';
+                            canvasContext.beginPath();
+                            
+                            const sliceWidth = voiceWaveCanvas.width * 1.0 / bufferLength;
+                            let x = 0;
+        
+                            for(let i = 0; i < bufferLength; i++) {
+                                const v = dataArray[i] / 128.0;
+                                const y = v * voiceWaveCanvas.height / 2;
+        
+                                if (i === 0) {
+                                    canvasContext.moveTo(x, y);
+                                } else {
+                                    canvasContext.lineTo(x, y);
+                                }
+                                x += sliceWidth;
+                            }
+                            
+                            canvasContext.lineTo(voiceWaveCanvas.width, voiceWaveCanvas.height/2);
+                            canvasContext.stroke();
+                        };
+                        drawWave();
+                    })
+                    .catch(err => {
+                        console.error('Error accessing microphone:', err);
+                        addMessage('Microphone access denied. Please check your browser settings.', 'ai');
+                        stopListening();
+                    });
+            };
+        
+            const stopListening = () => {
+                if (isListening) {
+                    isListening = false;
+                    micButton.style.backgroundColor = '#00ff00';
+                    micButton.style.transform = 'scale(1)';
+                    voiceWaveCanvas.style.display = 'none';
+        
+                    if (recognition) {
+                        recognition.stop();
+                    }
+                    if (audioContext) {
+                        audioContext.close();
+                    }
+                }
+            };
+        });
+    </script>
+</body>
+</html>
